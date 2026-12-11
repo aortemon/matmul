@@ -1,0 +1,10 @@
+build/
+build_cuda/
+
+report/
+
+tests/data/
+
+matmul_bench.csv
+
+results
