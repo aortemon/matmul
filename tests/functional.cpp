@@ -15,14 +15,12 @@
 #endif
 
 namespace {
-
 struct TestCase {
     int M;
     int K;
     int N;
 };
 
-// Квадратные и неквадратные размеры из ТЗ.
 const std::vector<TestCase>& test_cases() {
     static const std::vector<TestCase> cases = {
         {128, 128, 128},
@@ -72,12 +70,6 @@ bool read_floats(const std::string& path, std::size_t count,
     return true;
 }
 
-// max_abs_err считается по всем элементам.
-// max_rel_err = |diff| / (|ref| + 1e-6) — но только для элементов с
-// |ref| >= 1e-3. Для значений, близких к нулю, относительная ошибка
-// теряет смысл (любая абсолютная погрешность даёт огромное отношение),
-// и они покрываются абсолютным порогом. Это стандартная практика для
-// сравнения float-результатов поэлементно.
 void compute_errors(const std::vector<float>& got,
                     const std::vector<float>& ref,
                     double& max_abs, double& max_rel) {
@@ -112,9 +104,6 @@ TEST(MatmulFunctional, MatchesNumpyReference) {
             continue;
         }
 
-        // Порог абсолютной ошибки растёт с K: float-накопление даёт
-        // погрешность порядка O(K * eps * sum|a*b|). Для K <= 256
-        // достаточно 1e-3, для больших K — 1e-2.
         const double abs_tol = (c.K <= 256) ? 1e-3 : 1e-2;
         constexpr double kRelTol = 1e-3;
 
@@ -136,11 +125,9 @@ TEST(MatmulFunctional, MatchesNumpyReference) {
         }
     }
 }
-
-}  // namespace
+}
 
 int main(int argc, char** argv) {
-    // Детерминизм: тесты не должны зависеть от OMP_NUM_THREADS.
     omp_set_num_threads(1);
 
 #ifdef MATMUL_USE_CUDA

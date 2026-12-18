@@ -13,9 +13,6 @@ option(USE_CUDA "Build CUDA implementations" OFF)
 
 find_package(OpenMP REQUIRED)
 
-# ---------------------------------------------------------------------------
-# CPU implementations + common registry
-# ---------------------------------------------------------------------------
 add_library(matmul_impls STATIC
     source/matmul_cpu.cpp
     source/matmul_omp.cpp
@@ -25,9 +22,6 @@ target_include_directories(matmul_impls PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inclu
 target_link_libraries(matmul_impls PUBLIC OpenMP::OpenMP_CXX)
 target_compile_options(matmul_impls PRIVATE -O3 -march=native -fno-math-errno)
 
-# ---------------------------------------------------------------------------
-# Optional CUDA implementations
-# ---------------------------------------------------------------------------
 if(USE_CUDA)
     enable_language(CUDA)
     find_package(CUDAToolkit REQUIRED)
@@ -43,9 +37,6 @@ if(USE_CUDA)
     target_compile_definitions(matmul_impls PUBLIC MATMUL_USE_CUDA=1)
 endif()
 
-# ---------------------------------------------------------------------------
-# GoogleTest
-# ---------------------------------------------------------------------------
 include(FetchContent)
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
@@ -60,9 +51,6 @@ FetchContent_MakeAvailable(googletest)
 enable_testing()
 include(GoogleTest)
 
-# ---------------------------------------------------------------------------
-# Functional tests
-# ---------------------------------------------------------------------------
 add_executable(functional tests/functional.cpp)
 target_link_libraries(functional PRIVATE matmul_impls GTest::gtest)
 target_compile_definitions(functional PRIVATE
@@ -74,9 +62,6 @@ if(USE_CUDA)
 endif()
 gtest_discover_tests(functional)
 
-# ---------------------------------------------------------------------------
-# Performance smoke test
-# ---------------------------------------------------------------------------
 add_executable(performance tests/performance.cpp)
 target_link_libraries(performance PRIVATE matmul_impls GTest::gtest)
 if(USE_CUDA)
@@ -85,9 +70,6 @@ if(USE_CUDA)
 endif()
 gtest_discover_tests(performance)
 
-# ---------------------------------------------------------------------------
-# Benchmark
-# ---------------------------------------------------------------------------
 add_executable(benchmark benchmark/benchmark.cpp)
 target_link_libraries(benchmark PRIVATE matmul_impls)
 target_compile_definitions(benchmark PRIVATE

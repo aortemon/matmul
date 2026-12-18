@@ -9,19 +9,6 @@
 #include <stdexcept>
 #include <string>
 
-// ---------------------------------------------------------------------------
-// CUDA-реализации.
-//
-// cuda_naive    : один поток на элемент C, без shared memory.
-// cuda_shared   : block-per-tile, TILE = 32, shared memory для As/Bs.
-// cuda_regblock : TILE = 32, thread tile 4x4 (blockDim 8x8 = 64 потока),
-//                 shared memory + регистровые аккумуляторы.
-//
-// Хост-обёртки копируют A/B на устройство, запускают ядро и копируют C
-// обратно. Все ошибки CUDA проверяются, после запуска ядра обязательно
-// вызывается cudaGetLastError().
-// ---------------------------------------------------------------------------
-
 #define CUDA_CHECK(call)                                                        \
     do {                                                                        \
         cudaError_t err__ = (call);                                             \
@@ -34,18 +21,12 @@
     } while (0)
 
 namespace {
-
 constexpr int NAIVE_BLOCK = 16;
 constexpr int SHARED_TILE = 32;
 constexpr int RB_TILE = 32;
-constexpr int RB_TT = 4;                       // thread tile 4x4
-constexpr int RB_THREADS = RB_TILE / RB_TT;    // 8 -> blockDim 8x8
+constexpr int RB_TT = 4;
+constexpr int RB_THREADS = RB_TILE / RB_TT;
 
-// -------------------------------------------------------------------------
-// Кэш device-буферов. Повторно используем выделенную память между
-// запусками, чтобы cudaMalloc не попадал в замер. Буферы растут по мере
-// необходимости; в рамках этой лабораторной все вызовы последовательные.
-// -------------------------------------------------------------------------
 struct DeviceBuffer {
     float* ptr = nullptr;
     std::size_t capacity = 0;
@@ -66,11 +47,6 @@ void ensure_buffer(DeviceBuffer& buf, std::size_t bytes) {
     buf.capacity = bytes;
 }
 
-// -------------------------------------------------------------------------
-// Ядра
-// -------------------------------------------------------------------------
-
-// Один поток — один элемент C.
 __global__ void naive_kernel(const float* __restrict__ A,
                              const float* __restrict__ B,
                              float* __restrict__ C,
@@ -89,8 +65,6 @@ __global__ void naive_kernel(const float* __restrict__ A,
     C[static_cast<std::size_t>(row) * N + col] = acc;
 }
 
-// Block-per-tile: каждый блок считает TILE x TILE элементов C,
-// подгружая соответствующие тайлы A и B в shared memory.
 __global__ void shared_kernel(const float* __restrict__ A,
                               const float* __restrict__ B,
                               float* __restrict__ C,
@@ -131,9 +105,6 @@ __global__ void shared_kernel(const float* __restrict__ A,
     }
 }
 
-// Shared memory + register blocking: каждый поток считает RB_TT x RB_TT
-// элементов C. Shared-массивы дополнены одним столбцом, чтобы уменьшить
-// bank conflicts при чтении фиксированного k разными потоками.
 __global__ void regblock_kernel(const float* __restrict__ A,
                                 const float* __restrict__ B,
                                 float* __restrict__ C,
@@ -156,7 +127,6 @@ __global__ void regblock_kernel(const float* __restrict__ A,
     }
 
     for (int k0 = 0; k0 < K; k0 += RB_TILE) {
-        // Загрузка тайлов A и B всеми потоками блока (64 потока).
         for (int idx = ty * RB_THREADS + tx; idx < RB_TILE * RB_TILE;
              idx += RB_THREADS * RB_THREADS) {
             const int r = idx / RB_TILE;
@@ -234,12 +204,8 @@ void download_output(float* C, int M, int N) {
     const std::size_t c_bytes = static_cast<std::size_t>(M) * N * sizeof(float);
     CUDA_CHECK(cudaMemcpy(C, g_buf_c.ptr, c_bytes, cudaMemcpyDeviceToHost));
 }
+}
 
-}  // namespace
-
-// -------------------------------------------------------------------------
-// Хост-обёртки с общим интерфейсом MatmulFn
-// -------------------------------------------------------------------------
 void matmul_cuda_naive(const float* A, const float* B, float* C,
                        int M, int K, int N) {
     upload_inputs(A, B, M, K, N);

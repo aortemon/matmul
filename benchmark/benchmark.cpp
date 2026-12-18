@@ -27,7 +27,6 @@
 #endif
 
 namespace {
-
 struct Row {
     std::string impl;
     int N = 0;
@@ -78,7 +77,7 @@ void compute_errors(const std::vector<float>& out,
                     double& max_abs, double& max_rel) {
     max_abs = 0.0;
     max_rel = 0.0;
-    constexpr double kRelFloor = 1e-3;  // значения ниже шума покрыты abs-ошибкой
+    constexpr double kRelFloor = 1e-3;
     for (std::size_t idx = 0; idx < out.size(); ++idx) {
         const double diff =
             std::fabs(static_cast<double>(out[idx]) - static_cast<double>(ref[idx]));
@@ -122,7 +121,7 @@ void run_cuda(MatmulFn fn, const float* A, const float* B, float* C,
     for (int w = 0; w < kWarmup; ++w) {
         fn(A, B, C, M, K, N);
     }
-    // Обязательная синхронизация после warmup.
+
     check_cuda(cudaDeviceSynchronize(), "cudaDeviceSynchronize (warmup)");
 
     cudaEvent_t start = nullptr;
@@ -147,7 +146,7 @@ void run_cuda(MatmulFn fn, const float* A, const float* B, float* C,
     check_cuda(cudaEventDestroy(start), "cudaEventDestroy(start)");
     check_cuda(cudaEventDestroy(stop), "cudaEventDestroy(stop)");
 }
-#endif  // MATMUL_USE_CUDA
+#endif
 
 Row make_row(const MatmulImpl& impl, int N, int threads,
              const std::vector<double>& times,
@@ -249,7 +248,6 @@ void write_env_json(const std::filesystem::path& path) {
     const char* omp_env = std::getenv("OMP_NUM_THREADS");
     const std::string omp_threads_env = omp_env != nullptr ? omp_env : "";
 
-    // Версия nvcc берётся из командной строки, если компилятор доступен.
     const std::string nvcc_version =
         run_command("nvcc --version 2>/dev/null | tail -n 1");
 
@@ -280,8 +278,7 @@ std::vector<int> benchmark_sizes() {
     }
     return sizes;
 }
-
-}  // namespace
+}
 
 int main() {
     try {
@@ -290,8 +287,7 @@ int main() {
 #endif
 
         auto impls = get_matmul_impls();
-        // reference (naive) всегда первым, чтобы C_ref был готов до
-        // проверки остальных реализаций.
+
         std::stable_sort(impls.begin(), impls.end(),
                          [](const MatmulImpl& a, const MatmulImpl& b) {
                              return a.is_reference && !b.is_reference;
@@ -314,7 +310,6 @@ int main() {
         const std::filesystem::path results_dir(MATMUL_RESULTS_DIR);
         std::filesystem::create_directories(results_dir);
 
-        // thread=0 для не-OMP CPU-реализаций, -1 для CUDA.
         const auto threads_for = [&](const std::string& name) {
             if (is_cuda_impl(name)) {
                 return -1;
@@ -370,11 +365,6 @@ int main() {
             }
         }
 
-        // -----------------------------------------------------------------
-        // Отдельный прогон масштабируемости OMP.
-        // N in {512, 1024, 2048}, threads in {1, 2, 4}. Число потоков
-        // дополнительно ограничивается omp_get_num_procs().
-        // -----------------------------------------------------------------
         const int max_procs = std::max(1, omp_get_num_procs());
         std::vector<int> omp_threads;
         for (const int t : {1, 2, 4}) {
@@ -385,8 +375,6 @@ int main() {
 
         for (const int N : {512, 1024, 2048}) {
             if (std::find(sizes.begin(), sizes.end(), N) == sizes.end()) {
-                // При пользовательском подмножестве размеров (env
-                // MATMUL_BENCH_SIZES) не тратим время на лишние прогоны.
                 continue;
             }
             const std::size_t count = static_cast<std::size_t>(N) * N;
@@ -395,7 +383,6 @@ int main() {
             std::vector<float> C(count, 0.0f);
             std::vector<float> ref(count, 0.0f);
 
-            // Один прогон эталона для контроля ошибки.
             ref_impl->fn(A.data(), B.data(), ref.data(), N, N, N);
 
             std::cout << "OMP scaling N=" << N << std::endl;
@@ -410,7 +397,6 @@ int main() {
 
                 for (const int t : omp_threads) {
                     if (t == baseline_threads) {
-                        // Такая точка уже измерена в основном прогоне.
                         continue;
                     }
                     omp_set_num_threads(t);
@@ -433,9 +419,6 @@ int main() {
             omp_set_num_threads(baseline_threads);
         }
 
-        // -----------------------------------------------------------------
-        // speedup = time_naive / time_impl (отдельный проход после прогона)
-        // -----------------------------------------------------------------
         std::vector<double> naive_time_by_n(sizes.size(), 0.0);
         const auto n_index = [&](int N) -> int {
             const auto it = std::find(sizes.begin(), sizes.end(), N);

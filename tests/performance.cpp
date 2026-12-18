@@ -14,14 +14,10 @@
 #endif
 
 namespace {
-
 bool is_cuda_impl(const std::string& name) {
     return name.rfind("cuda_", 0) == 0;
 }
 
-// Лёгкий smoke-тест для CI: проверяем, что каждая реализация вообще
-// запускается и показывает положительные time_ms / GFLOPS.
-// Это не отчётный замер (там 3 warmup + 10 итераций и медиана).
 TEST(MatmulPerformanceSmoke, AllImplsN256) {
     constexpr int N = 256;
     const std::size_t count = static_cast<std::size_t>(N) * N;
@@ -48,11 +44,11 @@ TEST(MatmulPerformanceSmoke, AllImplsN256) {
 
         if (cuda) {
 #ifdef MATMUL_USE_CUDA
-            impl.fn(A.data(), B.data(), C.data(), N, N, N);  // warmup
+            impl.fn(A.data(), B.data(), C.data(), N, N, N);
             ASSERT_EQ(cudaDeviceSynchronize(), cudaSuccess);
 #endif
         } else {
-            impl.fn(A.data(), B.data(), C.data(), N, N, N);  // warmup
+            impl.fn(A.data(), B.data(), C.data(), N, N, N);
         }
 
         double best = 0.0;
@@ -77,8 +73,7 @@ TEST(MatmulPerformanceSmoke, AllImplsN256) {
         EXPECT_GT(gflops, 0.0) << impl.name;
     }
 }
-
-}  // namespace
+}
 
 int main(int argc, char** argv) {
     omp_set_num_threads(1);

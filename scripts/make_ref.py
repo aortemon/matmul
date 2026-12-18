@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""Генерация эталонных данных для functional-тестов.
-
-Для каждого случая (M, K, N) создаются:
-  tests/data/A_<M>_<K>_<N>.bin      — A (M x K), float32, row-major
-  tests/data/B_<M>_<K>_<N>.bin      — B (K x N), float32, row-major
-  tests/data/C_ref_<M>_<K>_<N>.bin  — C = A @ B, float32, row-major
-и общий tests/data/manifest.json.
-
-Запуск: python3 scripts/make_ref.py
-"""
 
 from __future__ import annotations
 
@@ -31,7 +21,6 @@ CASES = [
 SEED = 42
 SCALE = 0.01
 
-
 def main() -> None:
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_dir = os.path.dirname(script_dir)
@@ -42,8 +31,7 @@ def main() -> None:
     manifest = []
 
     for M, K, N in CASES:
-        # np.random.randn(...) * 0.01 эквивалентно normal(0, 0.01), но
-        # используем default_rng для воспроизводимости.
+
         A = (rng.standard_normal((M, K)).astype(np.float32) * SCALE).astype(
             np.float32
         )
@@ -79,7 +67,6 @@ def main() -> None:
         f.write("\n")
 
     print(f"reference data written to {data_dir}")
-
 
 if __name__ == "__main__":
     main()

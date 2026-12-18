@@ -10,46 +10,22 @@
 #define MATMUL_HAVE_AVX2 0
 #endif
 
-// ---------------------------------------------------------------------------
-// omp_vec: OpenMP по блокам i + AVX2/FMA по j.
-//
-// Используются два микроядра; выбор зависит от того, помещается ли матрица B
-// в L3 (у i5-11260H L3 = 12 MiB):
-//
-// 1) B помещается в кэш (K*N*4 <= 12 MiB): микроядро 4x16.
-//    Блок из 4 строк A и 16 столбцов B; для каждого k два вектора B
-//    загружаются один раз и переиспользуются четырьмя строками. Внутренний
-//    цикл — k, A[i][k] скалярно broadcast'ится в __m256 (8 FMA на k).
-//    Это даёт лучшую арифметическую интенсивность, пока B живёт в кэше.
-//
-// 2) B не помещается в L3: потоковый вариант 4 строки x весь j.
-//    Порядок циклов i-block -> k -> j: B читается последовательно, что
-//    критично для DRAM. Четыре строки C аккумулируются в памяти (блок C
-//    размером 4*N float помещается в L2), B загружается один раз на 4 строки.
-//    A[i][k] также скалярно broadcast'ится в __m256.
-//
-// В обоих случаях j идёт векторами по 8 float, хвост (N % 8) — скалярно.
-// ---------------------------------------------------------------------------
 void matmul_omp_vec(const float* A, const float* B, float* C,
                     int M, int K, int N) {
-    constexpr int kRows = 4;  // строк A на микроядро
-    // Для очень маленьких матриц накладные расходы OpenMP больше полезной
-    // работы; тогда регион выполняется последовательно.
+    constexpr int kRows = 4;
+
     const long long work =
         static_cast<long long>(M) * static_cast<long long>(K) *
         static_cast<long long>(N);
     constexpr long long kParallelThreshold = 1000000;
 #if MATMUL_HAVE_AVX2
-    constexpr int kCols = 16;  // 2 x __m256
-    // Порог выбора микроядра: B целиком помещается в L3.
+    constexpr int kCols = 16;
+
     constexpr std::size_t kL3Bytes = 12u * 1024u * 1024u;
     const std::size_t b_bytes =
         static_cast<std::size_t>(K) * static_cast<std::size_t>(N) * sizeof(float);
 
     if (b_bytes <= kL3Bytes) {
-        // ---------------------------------------------------------------
-        // Микроядро 4x16, внутренний цикл k.
-        // ---------------------------------------------------------------
 #pragma omp parallel for schedule(static) if (work >= kParallelThreshold)
         for (int i0 = 0; i0 < M; i0 += kRows) {
             const int rows = std::min(kRows, M - i0);
@@ -107,7 +83,6 @@ void matmul_omp_vec(const float* A, const float* B, float* C,
                     _mm256_storeu_ps(c3 + j + 8, acc31);
                 }
 
-                // Хвост кратности 8: один вектор на строку.
                 if (j + 8 <= N) {
                     __m256 acc0 = _mm256_setzero_ps();
                     __m256 acc1 = _mm256_setzero_ps();
@@ -128,7 +103,6 @@ void matmul_omp_vec(const float* A, const float* B, float* C,
                     j += 8;
                 }
 
-                // Остаток (N % 8) — скалярно.
                 for (; j < N; ++j) {
                     float s0 = 0.0f;
                     float s1 = 0.0f;
@@ -148,7 +122,6 @@ void matmul_omp_vec(const float* A, const float* B, float* C,
                     c3[j] = s3;
                 }
             } else {
-                // Последний неполный блок (M % 4): построчно.
                 for (int r = 0; r < rows; ++r) {
                     const float* arow =
                         A + static_cast<std::size_t>(i0 + r) * K;
@@ -177,9 +150,6 @@ void matmul_omp_vec(const float* A, const float* B, float* C,
             }
         }
     } else {
-        // ---------------------------------------------------------------
-        // Потоковый вариант: i-block -> k -> j, B читается последовательно.
-        // ---------------------------------------------------------------
         const auto stream_one_row = [&](const float* arow, float* crow) {
             int j = 0;
             for (; j + 8 <= N; j += 8) {
@@ -273,7 +243,7 @@ void matmul_omp_vec(const float* A, const float* B, float* C,
         }
     }
 #else
-    // Скалярный fallback: каждая строка обрабатывается отдельно.
+
 #pragma omp parallel for schedule(static) if (work >= kParallelThreshold)
     for (int i0 = 0; i0 < M; i0 += kRows) {
         const int rows = std::min(kRows, M - i0);

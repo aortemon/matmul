@@ -3,13 +3,6 @@
 #include <cstddef>
 #include <vector>
 
-// ---------------------------------------------------------------------------
-// naive: CPU, порядок циклов i-k-j.
-//
-// Порядок i-k-j выбран специально: во внутреннем цикле мы идём по j и
-// читаем B[k][j] и C[i][j] последовательно, что даёт cache-friendly
-// доступ к B и C. Накопитель — float (как требует ТЗ).
-// ---------------------------------------------------------------------------
 void matmul_naive(const float* A, const float* B, float* C,
                   int M, int K, int N) {
     for (int i = 0; i < M; ++i) {
@@ -27,16 +20,12 @@ void matmul_naive(const float* A, const float* B, float* C,
     }
 }
 
-// Реализации из других translation unit (нужны, чтобы линковщик
-// гарантированно вытащил соответствующие объектные файлы из статической
-// библиотеки).
 void matmul_omp(const float* A, const float* B, float* C,
                 int M, int K, int N);
 void matmul_omp_vec(const float* A, const float* B, float* C,
                     int M, int K, int N);
 
 namespace {
-
 std::vector<MatmulImpl>& impl_registry() {
     static std::vector<MatmulImpl> impls = {
         {"naive", matmul_naive, true},
@@ -45,8 +34,7 @@ std::vector<MatmulImpl>& impl_registry() {
     };
     return impls;
 }
-
-}  // namespace
+}
 
 std::vector<MatmulImpl> get_matmul_impls() {
     return impl_registry();
@@ -63,7 +51,6 @@ void matmul_detail::add_impl(const MatmulImpl& impl) {
 }
 
 #ifndef MATMUL_USE_CUDA
-// Заглушка, чтобы benchmark/tests могли вызывать register_cuda_impls()
-// независимо от того, включена ли CUDA-сборка.
+
 void register_cuda_impls() {}
 #endif
